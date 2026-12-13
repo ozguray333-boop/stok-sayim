@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123b32">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stok Sayım">
+<title>Stok Sayım</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#17231f;background:#f2f6f3}
+*{box-sizing:border-box}body{margin:0 auto;padding:14px 12px 36px;max-width:760px}
+header{background:#123b32;color:#fff;padding:19px;border-radius:18px;margin-bottom:12px}
+h1{font-size:24px;margin:0}header p{margin:5px 0 0;color:#d9e8df;font-size:13px}
+.card{background:#fff;border:1px solid #dfe8e1;border-radius:16px;padding:14px;margin:12px 0}
+label{display:block;font-size:12px;font-weight:700;margin:10px 0 5px}
+input{width:100%;min-width:0;padding:12px;border:1px solid #cbd8ce;border-radius:10px;font:inherit;font-size:16px;background:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+button{border:0;border-radius:10px;padding:12px 14px;font:inherit;font-weight:700;cursor:pointer}
+.primary{background:#17634e;color:#fff;width:100%;margin-top:13px}
+.light{background:#eaf1ec;color:#164b3a}.danger{background:#fff0ef;color:#a52c26}
+.muted{font-size:12px;color:#68766e}.preview{background:#f0f4f1;padding:12px;border-radius:11px;margin-top:12px}
+.preview strong{font-size:25px}.neg{color:#bd352d}.pos{color:#16804a}.zero{color:#425148}
+.rowhead,.entry{display:grid;grid-template-columns:1.2fr 1.5fr .8fr .8fr .8fr .9fr .8fr;gap:5px;align-items:center}
+.rowhead{font-size:10px;font-weight:800;color:#637169;padding:8px 2px;border-bottom:1px solid #dfe7e1}
+.entry{font-size:12px;padding:10px 2px;border-bottom:1px solid #edf1ee}
+.entry span{overflow-wrap:anywhere}.entry .code{color:#66746c}
+.entry button{padding:6px 7px;font-size:11px}
+.tablewrap{overflow-x:auto}.tablewrap .rowhead,.tablewrap .entry{min-width:650px}
+.entries-empty{padding:18px 4px;text-align:center;color:#68766e;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}
+.smallinput{padding:8px 5px;font-size:13px}
+.stat{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1>📦 Stok Sayım</h1><p>Gelen ve sayımı hesapla, olması gerekeni bul; farkı otomatik gör.</p></header>
+
+<section class="card">
+<strong>Ürün ekle</strong>
+<label for="code">Ürün kodu</label><input id="code" placeholder="Barkod / ürün kodu" autocomplete="off">
+<label for="name">Ürün adı</label><input id="name" placeholder="Ürün adı" autocomplete="off">
+<div class="grid2">
+<div><label for="count">Sayım</label><input id="count" type="number" inputmode="decimal" step="any" placeholder="0"></div>
+<div><label for="incoming">Gelen</label><input id="incoming" type="number" inputmode="decimal" step="any" placeholder="0"></div>
+<div><label for="sold">Satan</label><input id="sold" type="number" inputmode="decimal" step="any" placeholder="0"></div>
+<div><label for="actual">Olan</label><input id="actual" type="number" inputmode="decimal" step="any" placeholder="Sayınca yaz"></div>
+</div>
+<div class="preview">
+<div class="stat"><span>Olması gereken = Sayım + Gelen − Satan</span><strong id="expected">—</strong></div>
+<div class="stat"><span>Fark = Olan − Olması gereken</span><strong id="difference" class="zero">—</strong></div>
+<div class="muted" id="explain">Olan miktarı girince fark otomatik hesaplanır. Eksi eksik, artı fazla demektir.</div>
+</div>
+<button class="primary" id="add">＋ Ürünü kaydet</button>
+</section>
+
+<section class="card">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>Sayım listesi</strong><span class="muted" id="total">0 ürün</span></div>
+<div class="tablewrap">
+<div class="rowhead"><span>Ürün kodu</span><span>Ürün adı</span><span>Sayım</span><span>Gelen</span><span>Satan</span><span>Olması gereken</span><span>Olan / Fark</span></div>
+<div id="list" class="entries-empty">Henüz ürün eklenmedi.</div>
+</div>
+<div class="actions">
+<button class="light" id="csv">CSV indir</button>
+<button class="light" id="copy">Listeyi kopyala</button>
+<button class="danger" id="clear">Listeyi sil</button>
+</div>
+<p class="muted">Kayıtlar bu telefondaki tarayıcıda saklanır. CSV dosyasını Excel'de açabilirsin.</p>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+const fields=['code','name','count','incoming','sold','actual'];
+let data=[];try{data=JSON.parse(localStorage.getItem('stockCountData')||'[]')}catch(e){}
+const val=id=>$(id).value.trim();
+const n=id=>val(id)===''?0:Number(val(id));
+const calcExpected=x=>Number(x.count)+Number(x.incoming)-Number(x.sold);
+const calcDiff=x=>Number(x.actual)-calcExpected(x);
+function signed(v){return (v>0?'+':'')+v}
+function update(){
+ const required=n('count')+n('incoming')-n('sold');
+ $('expected').textContent=required;
+ if(val('actual')===''){$('difference').textContent='—';$('difference').className='zero';$('explain').textContent='Olan miktarı girince fark otomatik hesaplanır. Eksi eksik, artı fazla demektir.';return}
+ const d=n('actual')-required;
+ $('difference').textContent=signed(d);$('difference').className=d<0?'neg':d>0?'pos':'zero';
+ $('explain').textContent=d<0?'Eksik stok':d>0?'Fazla stok':'Stok tam';
+}
+['count','incoming','sold','actual'].forEach(id=>$(id).addEventListener('input',update));
+function persist(){localStorage.setItem('stockCountData',JSON.stringify(data));render()}
+function render(){
+ $('total').textContent=data.length+' ürün';
+ const root=$('list');root.innerHTML='';
+ if(!data.length){root.className='entries-empty';root.textContent='Henüz ürün eklenmedi.';return}
+ root.className='';
+ data.forEach((x,i)=>{
+  const row=document.createElement('div');row.className='entry';
+  const vals=[x.code||'—',x.name,x.count,x.incoming,x.sold,calcExpected(x),`${x.actual} / ${signed(calcDiff(x))}`];
+  vals.forEach((v,j)=>{const s=document.createElement('span');s.textContent=v;if(j===0)s.className='code';if(j===6)s.className=calcDiff(x)<0?'neg':calcDiff(x)>0?'pos':'zero';row.append(s)});
+  const del=document.createElement('button');del.className='danger';del.textContent='Sil';del.onclick=()=>{data.splice(i,1);persist()};
+  row.lastElementChild.append(document.createTextNode(' '));row.append(del);root.append(row);
+ });
+}
+$('add').onclick=()=>{
+ if(!val('name')){alert('Ürün adını gir.');$('name').focus();return}
+ for(const id of ['count','incoming','sold','actual'])if(val(id)===''||!Number.isFinite(n(id))){alert('Sayım, gelen, satan ve olan alanlarını doldur. Boş değer yoksa 0 yaz.');$(id).focus();return}
+ data.push({code:val('code'),name:val('name'),count:n('count'),incoming:n('incoming'),sold:n('sold'),actual:n('actual')});
+ persist();fields.forEach(id=>$(id).value='');update();$('code').focus();
+};
+$('clear').onclick=()=>{if(data.length&&confirm('Bütün ürünleri silmek istiyor musun?')){data=[];persist()}};
+function csvText(){const esc=v=>'"'+String(v).replace(/"/g,'""')+'"';return '\ufeff'+[['Ürün kodu','Ürün adı','Sayım','Gelen','Satan','Olması gereken','Olan','Fark'],...data.map(x=>[x.code,x.name,x.count,x.incoming,x.sold,calcExpected(x),x.actual,calcDiff(x)])].map(r=>r.map(esc).join(';')).join('\r\n')}
+$('csv').onclick=()=>{if(!data.length){alert('Önce ürün ekle.');return}const u=URL.createObjectURL(new Blob([csvText()],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='stok-sayim.csv';a.click();URL.revokeObjectURL(u)};
+$('copy').onclick=async()=>{if(!data.length){alert('Önce ürün ekle.');return}try{await navigator.clipboard.writeText(csvText());alert('Liste kopyalandı.')}catch(e){alert('Kopyalama desteklenmiyor; CSV indir seçeneğini kullan.')}};
+render();update();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body></html>
